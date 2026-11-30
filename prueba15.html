@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Pyodide WASM: Gráficos 3D en Tiempo Real</title>
+    <!-- Cargamos Pyodide desde CDN oficial -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+    <!-- Cargamos Three.js desde CDN para el renderizado 3D -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111; font-family: sans-serif; user-select: none; }
+        #loading {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); color: white;
+            font-size: 20px; z-index: 10;
+            pointer-events: none;
+        }
+        #instructions {
+            position: absolute; bottom: 20px; left: 50%;
+            transform: translateX(-50%); color: #00ff88;
+            font-size: 16px; font-weight: bold; z-index: 10;
+            background: rgba(0,0,0,0.6); padding: 10px 20px;
+            border-radius: 8px; border: 1px solid #00ff88;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">Inicializando Python en WebAssembly...</div>
+    <div id="instructions" style="display: none;">Haz clic y arrastra con el ratón para rotar el objeto 3D</div>
+
+    <script type="text/javascript">
+        async function main() {
+            // CRÍTICO: Inicialización explícita del estado en el espacio de nombres 'window'
+            // Esto evita que Python lance un AttributeError antes del primer clic del usuario
+            window.isDragging = false;
+            window.mouseDelta = { x: 0, y: 0 };
+            let previousMousePosition = { x: 0, y: 0 };
+
+            let pyodide = await loadPyodide();
+            document.getElementById("loading").innerText = "Entorno WASM Listo. Ejecutando lógica en Python...";
+
+            const pythonCode = `
+import js
+import math
+
+window = js.window
+THREE = js.THREE
+
+# 1. Configuración de Escena, Cámara y Renderizador
+scene = THREE.Scene.new()
+camera = THREE.PerspectiveCamera.new(75, window.innerWidth / window.innerHeight, 0.1, 1000)
+renderer = THREE.WebGLRenderer.new()
+
+renderer.setSize(window.innerWidth, window.innerHeight)
+window.document.body.appendChild(renderer.domElement)
+
+# 2. Crear la Dona 3D (TorusGeometry)
+geometry = THREE.TorusGeometry.new(1, 0.4, 16, 100)
+material = THREE.MeshStandardMaterial.new()
+material.color.setHex(0x00ff88) # Verde brillante
+
+mesh = THREE.Mesh.new(geometry, material)
+scene.add(mesh)
+
+# 3. Iluminación
+ambientLight = THREE.AmbientLight.new(0xffffff, 0.5)
+scene.add(ambientLight)
+
+directionalLight = THREE.DirectionalLight.new(0xffffff, 1.0)
+directionalLight.position.x = 5
+directionalLight.position.y = 5
+directionalLight.position.z = 5
+scene.add(directionalLight)
+
+camera.position.z = 4
+contador = 0.0
+
+# 4. Función de actualización matemática (Invocada a 60 FPS)
+def update_physics():
+    global contador
+    contador += 0.02
+    
+    # Evaluación segura: 'isDragging' ya existe garantizadamente en window
+    if window.isDragging:
+        # Traducimos el movimiento del ratón en radianes de rotación 3D en Python
+        mesh.rotation.y += window.mouseDelta.x * 0.01
+        mesh.rotation.x += window.mouseDelta.y * 0.01
+        
+        # Reducimos gradualmente el delta para simular fricción/inercia suave
+        window.mouseDelta.x *= 0.9
+        window.mouseDelta.y *= 0.9
+    else:
+        # Rotación automática por defecto cuando no hay interacción
+        mesh.rotation.x += 0.005
+        mesh.rotation.y += 0.01
+    
+    # Efecto continuo de oscilación de escala (pulsación constante)
+    escala = 1.0 + 0.1 * math.sin(contador)
+    mesh.scale.x = escala
+    mesh.scale.y = escala
+    mesh.scale.z = escala
+    
+    # Renderizar escena
+    renderer.render(scene, camera)
+
+# Exponer la función matemática al entorno global de JavaScript
+js.update_physics_wasm = update_physics
+
+# Interfaz limpia: Ocultar carga y mostrar instrucciones
+window.document.getElementById("loading").style.display = "none"
+window.document.getElementById("instructions").style.display = "block"
+`;
+
+            // Ejecutamos el entorno de Python en WASM
+            await pyodide.runPythonAsync(pythonCode);
+
+            // 5. Captura de eventos del DOM para el control del ratón
+            window.addEventListener('mousedown', (e) => {
+                window.isDragging = true;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!window.isDragging) return;
+
+                // Calculamos cuánto se movió el cursor desde el último cuadro
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+
+                // Actualizamos los deltas directamente en el objeto global
+                window.mouseDelta = { x: deltaX, y: deltaY };
+
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mouseup', () => {
+                window.isDragging = false;
+            });
+
+            // 6. Bucle de renderizado nativo
+            function tick() {
+                window.update_physics_wasm();
+                requestAnimationFrame(tick);
+            }
+
+            tick();
+        }
+        
+        main();
+    </script>
+</body>
+</html>

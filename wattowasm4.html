@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Consumir WASM compilado desde disco</title>
+</head>
+<body>
+    <h1>Ejecutando binario .wasm externo</h1>
+    <p>Abre la consola del desarrollador (F12) para ver los resultados del cálculo matemático.</p>
+    <canvas id="canvasGrafica" width="600" height="400"></canvas>
+    <pre id="estado">...</pre>
+    <script>
+        async function iniciarWasm() {
+            try {
+                // 1. Definir exactamente el mismo objeto de importación que requiere el binario
+                const importObject = {
+                    Math: {
+                        sin: Math.sin,
+                        cos: Math.cos,
+                        exp: Math.exp,
+                        abs: Math.abs
+                    }
+                };
+
+                // 2. Cargar el archivo .wasm desde el disco (vía servidor local) e instanciarlo de golpe
+                // WebAssembly.instantiateStreaming es la forma más rápida y moderna de cargar WASM
+                const respuestaFetch = await fetch('grafica.wasm');
+                const objetoWasm = await WebAssembly.instantiateStreaming(respuestaFetch, importObject);
+                
+                // 3. Extraer la función matemática exportada
+                const evaluarWasm = objetoWasm.instance.exports.evaluar_funcion;
+
+                // 4. Probar la función pasando un valor intermedio (ejemplo: x = 1.5)
+                const valorPrueba = 1.5;
+                const resultado = evaluarWasm(valorPrueba);
+
+                console.log(`Éxito al cargar el binario independiente.`);
+                console.log(`Resultado de evaluar f(${valorPrueba}) en WASM puro:`, resultado);
+                
+                //inicio
+                // 6. Configurar Canvas y dibujar la gráfica usando datos calculados en WASM
+                const canvas = document.getElementById('canvasGrafica');
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Configuración de dimensiones de visualización (Escala)
+                const xMin = -6, xMax = 6;
+                const yMin = -2, yMax = 2;
+
+                // Dibujar Ejes de Coordenadas (X e Y)
+                ctx.strokeStyle = '#bbb';
+                ctx.lineWidth = 1;
+                // Eje X
+                const ejeY_Pixel = canvas.height / 2;
+                ctx.beginPath(); ctx.moveTo(0, ejeY_Pixel); ctx.lineTo(canvas.width, ejeY_Pixel); ctx.stroke();
+                // Eje Y
+                const ejeX_Pixel = canvas.width / 2;
+                ctx.beginPath(); ctx.moveTo(ejeX_Pixel, 0); ctx.lineTo(ejeX_Pixel, canvas.height); ctx.stroke();
+
+                // Dibujar la curva matemática calculada en WASM
+                ctx.strokeStyle = '#ff5722'; // Color naranja para la línea
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+
+                let primerPunto = true;
+
+                // Iterar a través de cada píxel horizontal de la pantalla
+                for (let pixelX = 0; pixelX < canvas.width; pixelX++) {
+                    // Convertir el píxel de la pantalla a la escala del gráfico matemático 'x'
+                    const x = xMin + (pixelX / canvas.width) * (xMax - xMin);
+                    
+                    // 🌟 AQUÍ EJECUTAMOS EL CÁLCULO DENTRO DE WEBASSEMBLY
+                    const y = evaluarWasm(x);
+
+                    // Convertir el resultado matemático 'y' de vuelta a coordenadas de píxeles del Canvas
+                    const pixelY = canvas.height - ((y - yMin) / (yMax - yMin)) * canvas.height;
+
+                    if (primerPunto) {
+                        ctx.moveTo(pixelX, pixelY);
+                        primerPunto = false;
+                    } else {
+                        ctx.lineTo(pixelX, pixelY);
+                    }
+                }
+                ctx.stroke();
+                estado.textContent += "\n¡Gráfica renderizada correctamente!";
+                //fin
+                
+
+            } catch (error) {
+                console.error("Error al cargar o ejecutar el archivo .wasm:", error);
+            }
+        }
+
+        // Iniciar la carga al abrir la página
+        iniciarWasm();
+    </script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Demostración WebAssembly: v86 Perfecto</title>
+    <script src="libv86.js"></script>
+    <style>
+        body { background: #1a1a1a; color: #fff; font-family: sans-serif; padding: 20px; }
+        /* Estilo oficial para el contenedor de la pantalla */
+        #screen_container {
+            display: inline-block;
+            position: relative;
+            background-color: #000;
+            border: 4px solid #333;
+        }
+        /* Forzamos a que el canvas o el texto hereden el renderizado correcto */
+        #screen_container canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Emulación x86 Avanzada (WebAssembly + Apache)</h1>
+
+    <div id="screen_container">
+        <div style="white-space: pre; font: 14px monospace; line-height: 14px"></div>
+        <canvas></canvas>
+    </div>
+
+    <script>
+       window.onload = function() {
+    // Cambiado de V86Starter a V86
+    var emulator = new V86({
+        wasm_path: "v86.wasm",
+        memory_size: 32 * 1024 * 1024, 
+        vga_as_text: true,             
+        screen_container: document.getElementById("screen_container"),
+        
+        bios: { url: "seabios.bin" },
+        vga_bios: { url: "vgabios.bin" },
+        
+        //cdrom: { url: "linux.iso" }, // O fda: { url: "kolibri.img" } si usas KolibriOS
+        //fda: { url: "kolibri.img" }, //si usas KolibriOS,
+        fda: { url: "msdos.img" }, //si usas KolibriOS,
+        autostart: true
+    });
+};
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Graficador de Funciones Complejas con WASM</title>
+    <!-- Cargar wabt.js desde CDN -->
+    <script src="https://cdn.jsdelivr.net/gh/AssemblyScript/wabt.js@1.0.20/index.js"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #f0f2f5; margin: 20px; }
+        canvas { background: white; border: 1px solid #ccc; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: 15px; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; }
+        button:hover { background: #0056b3; }
+        pre { background: #e9ecef; padding: 10px; border-radius: 4px; max-width: 600px; margin: 15px auto; text-align: left; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h1>Graficador Matemático ejecutado en WASM</h1>
+    <button id="graficar">Compilar WAT y Renderizar Gráfica</button>
+    <br>
+    <canvas id="canvasGrafica" width="600" height="400"></canvas>
+    <pre id="estado">Presiona el botón para iniciar la compilación y el renderizado...</pre>
+
+    <script>
+        document.getElementById('graficar').addEventListener('click', async () => {
+            const estado = document.getElementById('estado');
+            try {
+                // 1. Inicializar WABT
+                const wabt = await WabtModule();
+
+                // 2. Código WAT que implementa la función matemática importando Math de JS
+                const watCode = `
+                    (module
+                      ;; Importamos las funciones matemáticas necesarias desde el objeto 'Math' de JS
+                      (import "Math" "sin" (func $sin (param f64) (result f64)))
+                      (import "Math" "cos" (func $cos (param f64) (result f64)))
+                      (import "Math" "exp" (func $exp (param f64) (result f64)))
+                      (import "Math" "abs" (func $abs (param f64) (result f64)))
+
+                      ;; Función exportada que evalúa: sin(x*x) * exp(-abs(x)/2) + cos(2*x)
+                      (func (export "evaluar_funcion") (param $x f64) (result f64)
+                        (local $sin_parte f64)
+                        (local $exp_parte f64)
+                        (local $cos_parte f64)
+
+                        ;; 1. Calcular sin(x * x)
+                        local.get $x
+                        local.get $x
+                        f64.mul
+                        call $sin
+                        local.set $sin_parte
+
+                        ;; 2. Calcular exp(-abs(x) / 2.0)
+                        local.get $x
+                        call $abs
+                        f64.neg                ;; Convierte abs(x) en -abs(x)
+                        f64.const 2.0
+                        f64.div                ;; -abs(x) / 2.0
+                        call $exp
+                        local.set $exp_parte
+
+                        ;; 3. Calcular cos(2.0 * x)
+                        f64.const 2.0
+                        local.get $x
+                        f64.mul
+                        call $cos
+                        local.set $cos_parte
+
+                        ;; 4. Combinar todo: (sin_parte * exp_parte) + cos_parte
+                        local.get $sin_parte
+                        local.get $exp_parte
+                        f64.mul
+                        local.get $cos_parte
+                        f64.add
+                      )
+                    )
+                `;
+
+  
+                // 3. Parsear WAT a binario y convertir a Uint8Array nativo
+                const parsedModule = wabt.parseWat('grafica.wat', watCode);
+                const binaryOutput = parsedModule.toBinary({});
+                const wasmBytes = new Uint8Array(binaryOutput.buffer);
+                
+                // 🌟 NUEVO: Código para descargar el archivo .wasm a disco
+                const blob = new Blob([wasmBytes], { type: "application/wasm" });
+                const url = URL.createObjectURL(blob);
+                
+                const enlaceDescarga = document.createElement('a');
+                enlaceDescarga.href = url;
+                enlaceDescarga.download = "grafica.wasm"; // Nombre del archivo en tu computadora
+                document.body.appendChild(enlaceDescarga);
+                enlaceDescarga.click(); // Dispara la descarga automáticamente
+                
+                // Limpieza de memoria
+                document.body.removeChild(enlaceDescarga);
+                URL.revokeObjectURL(url);
+                
+                estado.textContent = "¡Archivo 'grafica.wasm' guardado en tu carpeta de descargas!";
+               
+
+            } catch (error) {
+                console.error(error);
+                estado.textContent = "Error: " + error.message;
+            }
+        });
+    </script>
+</body>
+</html>
